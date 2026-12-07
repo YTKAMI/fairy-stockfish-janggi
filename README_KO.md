@@ -3,8 +3,7 @@
 장기(한국 체스) 엔진 도구 모음입니다. 엔진은
 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish)를 씁니다.
 브라우저에서 열리는 **장기판**, 브라우저 안에서만 도는 **자기대국 데이터 공장**,
-그리고 휴대폰에서 바로 NNUE 학습 데이터를 뽑는 **안드로이드 앱** 세 가지로
-이루어져 있습니다.
+그리고 휴대폰에서 NNUE 학습 데이터를 뽑는 **안드로이드 앱** 세 가지입니다.
 
 Fairy-Stockfish는 장기를 강하게 두고 장기 NNUE 가중치까지 배포하지만, 그 주변
 도구는 거의 영어권이고 서양 체스에 맞춰져 있습니다. 이 프로젝트는 그 반대편,
@@ -16,8 +15,8 @@ Fairy-Stockfish는 장기를 강하게 두고 장기 NNUE 가중치까지 배포
 | | 실행 환경 | 하는 일 |
 | --- | --- | --- |
 | **엔진 장기판** (`장기엔진판.html` + `janggi_server.py`) | 데스크톱 브라우저, 윈도우 EXE, 또는 `python` | 한글 표기 장기판, 난이도·사고시간, 기물 배치 편집, 기보, 해시/스레드 설정 |
-| **데이터 공장** (`data_factory.html`) | 최신 브라우저 (또는 앱에서 `/data`) | WebAssembly + Web Worker로 엔진끼리 대국, 학습용 바이너리 데이터로 저장 |
-| **안드로이드 앱** (`app/`) | 안드로이드 8.0 이상 ARM64 | 같은 자기대국 공장을 휴대폰에서. ARM64 네이티브 엔진 + 장기 NNUE 내장, `.npz` 저장 |
+| **데이터 공장** (`data_factory.html`) | 최신 브라우저 (또는 앱에서 `/data`) | WebAssembly + Web Worker로 엔진끼리 대국, 학습용 데이터로 저장 |
+| **안드로이드 앱** (`app/`, 릴리스 v1.5) | 안드로이드 10 이상 ARM64 | 같은 자기대국 공장을 휴대폰에서. ARM64 네이티브 엔진 + 장기 신경망 내장, `.npz` 저장 |
 
 ## 장기판
 
@@ -43,7 +42,7 @@ python launcher.py
 python janggi_server.py --engine /path/to/fairy-stockfish
 ```
 
-스크립트 옆에서 가장 빠른 `fairy-stockfish*` 실행 파일을 찾아( AVX-512 → AVX2 →
+스크립트 옆에서 가장 빠른 `fairy-stockfish*` 실행 파일을 찾아(AVX-512 → AVX2 →
 범용) `127.0.0.1`의 8765번부터 빈 포트에 붙고 브라우저를 엽니다. 파이썬 3과
 장기를 지원하는 Fairy-Stockfish 빌드가 필요하며, 공식
 `fairy-stockfish_x86-64` 자산([Fairy-Stockfish-NNUE 릴리스](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE/releases))에
@@ -61,35 +60,69 @@ NNUE 가중치를 안에 품고, Web Worker에서 엔진을 돌려 무작위 상
 
 ## 안드로이드 앱
 
-`app/`은 코틀린 네이티브 앱입니다(패키지 `com.kami.jangginative`, 앱 이름
-`장기 데이터 공장`, minSdk 26, `arm64-v8a` 전용). 장기 신경망을 만드는 데 비싼
-쪽은 학습이 아니라 **국면 생산**이고, 밤새 충전해 둔 휴대폰이면 GPU도 PC도 없이
-그 일을 할 수 있기 때문에 만들었습니다.
+`app/`은 **[v1.5](../../releases/tag/v1.5)**로 배포한 앱입니다. Gradle 없이
+평범한 Java로 되어 있고, `app/build.sh`가 aapt2 → javac → d8 → zipalign →
+apksigner를 한 번에 돌립니다. 빌드에 필요한 것은 Android SDK(platform 35,
+build-tools 35.0.0)뿐입니다. 패키지 `com.minjoon.janggifactory`, versionCode 6,
+minSdk 29, arm64-v8a 전용.
 
-- **엔진:** Fairy-Stockfish 소스를 Android NDK로 빌드하고
-  (`ARCH=armv8 COMP=ndk OS=Android largeboards=yes nnue=yes`) 장기 신경망을 기본
-  평가 함수로 넣어, APK 안 `jniLibs/arm64-v8a/libfairy-stockfish.so`로 싣고 앱의
-  네이티브 라이브러리 경로에서 실행합니다.
-- **자기대국:** 작업자마다 엔진 프로세스를 하나씩 가지고, 네 가지 기본 상차림
-  중에서 초/한 배치를 무작위로 골라 한 판을 끝까지 둡니다. 합법수는
-  `go perft 1`, 장군 여부는 `d`로 확인하고, 장기 특유의 무승부 규칙(연속
-  한수쉼, 장군이 아닌 상태에서 200수 무수, 수 제한)을 적용해 기물 점수로
-  승부를 정합니다. 같은 두 기물의 즉시 반복은 피하고, 외통이면 끝냅니다.
-- **출력:** 작업자가 2,000국면을 모을 때마다 `.npz`(NumPy `.npy` 배열을 담은
-  zip) 하나를 `Android/data/com.kami.jangginative/files/JanggiNPZ/`에 씁니다.
+장기 신경망을 만드는 데 비싼 쪽은 학습이 아니라 **국면 생산**이고, 밤새 충전해 둔
+휴대폰이면 GPU도 PC도 없이 그 일을 할 수 있기 때문에 만들었습니다.
 
-  | 배열 | dtype | shape | 의미 |
-  | --- | --- | --- | --- |
-  | `boards` | int8 | (N, 90) | 기물 코드, 한 쪽은 3번 비트 |
-  | `side` | int8 | (N,) | 0 = 초 차례, 1 = 한 차례 |
-  | `move` | int16 | (N,) | `from * 90 + to` (한수쉼은 `from == to`) |
-  | `score` | int16 | (N,) | 엔진 점수(센티폰), ±3000으로 자름 |
-  | `result` | int8 | (N,) | 둘 차례 관점의 +1 / -1 |
+**엔진.** Fairy-Stockfish 커밋 `4e3d014`에
+`app/native/fairy-stockfish_v1.5.patch`를 적용했습니다. 장기 신경망을 기본
+평가 함수로 내장하고(`EvalFileDefaultName = janggi-9991472750de.nnue`), NNUE
+아핀 층을 NEON으로 구현했으며(`USE_NEON_DOTPROD`이면 `sdot` 명령, 결과는 비트
+단위로 동일), NNUE 파라미터 할당을 바꿔 엔진 프로세스 하나를 약 430MB에서
+약 155MB로 줄였습니다(결과 동일). `libfsk.so`와 `libfskdot.so` 두 가지를 넣고,
+앱이 `/proc/cpuinfo`의 `asimddp`를 보고 모든 코어가 지원할 때만 점곱 빌드를
+씁니다.
 
-  읽는 법: `np.load("janggi_....npz")["boards"]`
-- **오래 돌리기:** 포그라운드 서비스와 wake lock으로 화면이 꺼져도 계속 돌고,
-  알림에 진행 상황이 뜨며, 일시정지·재개가 됩니다. 작업자 수는 CPU 수와 해시
-  예산으로 제한하고, 기기가 발열을 알리면 간격을 늘립니다.
+**생성기.** `app/native/gen.cpp`와 `rules.h`는 별도의 네이티브 실행 파일
+(`libgen.so`)입니다. 무작위 초/한 상차림에서 한 판을 끝까지 두고, 장기의
+무승부 규칙을 적용하고, 초반 캐시(`opening_cache.bin`)를 활용해 `.npz`를
+씁니다. `FactoryService`가 포그라운드 서비스 + wake lock으로 이를 돌리며,
+한 줄씩 오는 상태(`R` 준비, `G` 한 판, `F` 파일 저장, `E` 오류, `N` 속도,
+`U` 신경망 사용, `C`/`H` 캐시, `D` 종료)를 읽어 화면에 보여 주고, 완성된 파일은
+MediaStore를 통해 `Download/장기데이터/`로 옮깁니다.
+
+**화면.** v1.5는 나전칠기 장기판 디자인입니다. 진행률이 90개 교차점의 자개 알로
+그려지고, 승패 막대와 기록이 함께 나옵니다. `DarkActivity`는 화면을 켠 채
+까맣게 만들어, 밝은 화면 때문에 생기는 발열 제한을 피합니다.
+
+**데이터 형식** — `.npz` 하나(NumPy 배열을 담은 zip):
+
+| 배열 | dtype | shape | 의미 |
+| --- | --- | --- | --- |
+| `boards` | int8 | (N, 90) | 기물 코드, 한 쪽은 3번 비트 |
+| `side` | int8 | (N,) | 0 = 초 차례, 1 = 한 차례 |
+| `move` | int16 | (N,) | `from * 90 + to` (한수쉼은 `from == to`) |
+| `score` | int16 | (N,) | 엔진 점수(센티폰), ±3000으로 자름 |
+| `result` | int8 | (N,) | 둘 차례 관점의 +1 / -1 |
+
+읽는 법: `np.load("janggi_....npz")["boards"]`
+
+**빌드.** 엔진과 생성기는 NDK가 필요하고(정확한 명령은
+`app/BUILD-NOTES-KO.txt`), APK 자체는 SDK만 있으면 됩니다.
+
+```
+cd app
+ANDROID_HOME=/path/to/sdk bash build.sh
+```
+
+결과는 `app/build/janggi_factory-unsigned.apk`입니다. 배포된 앱을 덮어 설치할 수
+있게 서명하려면 같은 키가 필요한데, 그 키는 저장소에 **넣지 않았습니다**. 직접
+만든 키를 `JANGGI_KEYSTORE=/path/to/key.jks JANGGI_KEYSTORE_PASSWORD=… bash build.sh`
+처럼 넘기면 됩니다.
+
+버전 기록은 `app/BUILD-NOTES-KO.txt`에 있습니다(v1.1 초반 캐시·PGO 엔진, v1.2
+dotprod 엔진 자동 선택, v1.3 노드/초 진단, v1.4 검은 화면 모드·신경망 내장(APK
+68MB → 13MB), v1.5 나전칠기 화면·아이콘).
+
+## 릴리스
+
+- **v1.5** — `janggi-data-factory-v1.5.apk` (안드로이드, arm64, minSdk 29).
+  자체 서명 키로 서명했으므로 설치할 때 "출처를 알 수 없는 앱" 허용이 필요합니다.
 
 ## 빌드
 
@@ -99,25 +132,21 @@ Fairy-Stockfish 공식 `fairy-stockfish_x86-64` 장기 빌드를 내려받아(�
 올립니다. 압축을 풀고 `JanggiEngine.exe`를 실행하면 됩니다. 이 패키지 설명은
 `README_KO.txt`에 따로 정리해 두었습니다.
 
-**안드로이드 APK** — *Build Janggi Android APK*를 실행합니다. NDK 27을 설치하고
-Fairy-Stockfish 소스로 ARM64 엔진을 장기 신경망과 함께 빌드한 뒤
-`JanggiNative-Android-ARM64`(`app-debug.apk`)를 올립니다. 로컬 빌드에는 JDK 17,
-Android SDK(platform 35, build-tools 35.0.0), NDK가 필요하고, 엔진 `.so`를
-`app/src/main/jniLibs/arm64-v8a/`에 두어야 합니다.
-
 **장기판** — 위 두 줄이면 됩니다. 따로 설치할 것이 없습니다.
 
 ## 상태
 
 2026년 11월에 시작한 1인 프로젝트입니다. 앞으로 할 일은 윈도우·macOS·리눅스
-사전 빌드 릴리스, 내보낸 자기대국 데이터로 작은 장기 신경망을 학습해 가중치를
-공개하는 재현 스크립트, 장기판을 재사용 가능한 모듈로 분리, 한국 밖 사용자를
-위한 영문/좌표 표기 모드입니다. 이슈와 풀 리퀘스트는 환영합니다.
+데스크톱 패키지를 내려받을 수 있게 만드는 것, 내보낸 자기대국 데이터로 작은 장기
+신경망을 학습해 가중치를 공개하는 재현 스크립트, 장기판을 재사용 가능한 모듈로
+분리하는 것, 한국 밖 사용자를 위한 영문/좌표 표기 모드입니다. 이슈와 풀
+리퀘스트는 환영합니다.
 
 ## 출처와 라이선스
 
 이 프로젝트는 **GNU GPL v3**입니다(`LICENSE`). 자체 코드와 함께 Fairy-Stockfish
-바이너리와 Stockfish WebAssembly 빌드를 배포하기 때문입니다.
+바이너리, 수정한 Fairy-Stockfish 빌드, Stockfish WebAssembly 빌드를 배포하기
+때문입니다.
 
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish),
   [Fairy-Stockfish-NNUE](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE)

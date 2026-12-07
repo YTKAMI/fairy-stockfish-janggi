@@ -1,8 +1,9 @@
-# Gradle / Android
+# Gradle / Android (legacy module, if present)
 .gradle/
 build/
 app/build/
 local.properties
+app/lib/
 *.iml
 .idea/
 captures/
@@ -16,6 +17,11 @@ engine-src/
 dist/
 build/
 *.spec
+
+# Signing keys — never commit these
+*.jks
+*.keystore
+key.jks
 
 # Local data
 *.npz

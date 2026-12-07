@@ -18,8 +18,10 @@ Third-party components distributed with or embedded in this repository
      - `fairy-stockfish_x86-64-avx512.exe` (Windows executable in the repo root;
        the Windows build workflow replaces it at build time with the current
        official `fairy-stockfish_x86-64.exe` from the Fairy-Stockfish release),
-     - `libfairy-stockfish.so` (Android ARM64 shared library, built from source
-       in CI with `ARCH=armv8 COMP=ndk OS=Android largeboards=yes nnue=yes`),
+     - `libfsk.so` and `libfskdot.so` (Android ARM64 builds of upstream commit
+       4e3d014 with `app/native/fairy-stockfish_v1.5.patch` applied, shipped in
+       the v1.5 APK; the patch and the command that applies it are in
+       `app/native/`, so this build is reproducible from upstream source),
      - and as a WebAssembly build embedded in `data_factory.html` (see 3).
 
 2. Fairy-Stockfish-NNUE (Janggi neural network weights)
@@ -38,7 +40,9 @@ Corresponding source
 --------------------
 The complete corresponding source code for the Fairy-Stockfish binaries and the
 Stockfish WebAssembly build is available from the upstream repositories listed
-above; the Android engine is built from that source by
-`.github/workflows/build-android.yml`, which is kept in this repository so the
-exact build is reproducible. Everything in this repository is under GPL-3.0;
+above. The Android engine is a build of upstream commit `4e3d014` with
+`app/native/fairy-stockfish_v1.5.patch` applied; that patch, the generator
+source (`app/native/gen.cpp`, `app/native/rules.h`) and the exact build commands
+(`app/BUILD-NOTES-KO.txt`) are in this repository, so the shipped APK can be
+rebuilt from public sources. Everything in this repository is under GPL-3.0;
 see LICENSE.

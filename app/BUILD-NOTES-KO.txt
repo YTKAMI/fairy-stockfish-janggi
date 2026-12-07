@@ -1,0 +1,45 @@
+장기 데이터 공장 (안드로이드 네이티브) 소스 — v1.5 (versionCode 6)
+
+구성
+ src/com/minjoon/janggifactory/
+   MainActivity.java    메인 화면 (나전칠기 디자인: 진행률 판, 승패 막대, 설정·파일·기록)
+   BoardView.java       진행률을 장기판 90개 교차점의 자개 알로 그리는 뷰
+   Palette.java         색 (옻칠 남색 바탕, 자개 글자, 초 파랑 / 한 빨강)
+   DarkActivity.java    '화면을 까맣게 하고 계속' — 화면을 켠 채 까맣게 해서 CPU 제한을 피함
+   FactoryService.java  생성기(libgen.so)를 띄우는 포그라운드 서비스, 파일을 Download/장기데이터 로 옮김
+ res/mipmap-*/          앱 아이콘 (5가지 해상도)
+ AndroidManifest.xml, build.sh
+   (서명 키 key.jks 는 저장소에 넣지 않습니다 — build.sh 의 JANGGI_KEYSTORE 환경변수로 지정)
+ native/gen.cpp, rules.h   자가대국 생성기 (C++, PC 의 nn/gen.exe 와 같은 소스)
+ native/fairy-stockfish_v1.5.patch
+   Fairy-Stockfish 커밋 4e3d014 에 적용한 수정 (git apply 로 적용)
+   - 메모리 절약: 엔진 하나 430MB → 약 155MB (결과 동일)
+   - 장기 신경망 내장: EvalFileDefaultName = janggi-9991472750de.nnue (src 폴더에 파일을 두고 빌드)
+   - ARM NEON 신경망 층(AffineTransform) 새 구현, USE_NEON_DOTPROD 이면 sdot 명령 (결과는 비트 단위로 동일)
+
+빌드 순서 (NDK r28c, clang 19)
+ 1) git clone https://github.com/fairy-stockfish/Fairy-Stockfish && git checkout 4e3d014
+    git apply fairy-stockfish_v1.5.patch, src/ 에 janggi-9991472750de.nnue 복사
+ 2) cd src
+    make build load_net= ARCH=armv8 COMP=ndk largeboards=yes nnue=yes
+      → llvm-strip 후 lib/arm64-v8a/libfsk.so
+    make build load_net= ARCH=armv8 COMP=ndk largeboards=yes nnue=yes \
+         EXTRACXXFLAGS="-march=armv8.2-a+dotprod -DUSE_NEON_DOTPROD"
+      → llvm-strip 후 lib/arm64-v8a/libfskdot.so
+    (앱이 /proc/cpuinfo 의 asimddp 를 보고 둘 중 하나를 자동 선택)
+ 3) aarch64-linux-android29-clang++ -O2 -std=c++17 -fPIE -pie -static-libstdc++ native/gen.cpp -o lib/arm64-v8a/libgen.so -lz
+    llvm-strip lib/arm64-v8a/libgen.so
+ 4) ANDROID_HOME 을 지정한 뒤 bash build.sh
+    → lib/ 를 채우고 돌리면 build/janggi_factory-unsigned.apk (서명은 JANGGI_KEYSTORE·JANGGI_KEYSTORE_PASSWORD 지정)
+
+참고
+ - 배포한 v1.5 APK 의 엔진은 PGO(실제 자가대국으로 모은 프로필, -fprofile-instr-use)로 빌드했지만,
+   그 프로필 파일은 이 소스에 들어 있지 않음. PGO 없이 빌드해도 탐색 결과는 같고 속도만 약 5% 느림.
+ - 신경망을 엔진에 내장하므로 assets 폴더와 nnue 파일 복사는 더 이상 필요 없음.
+
+버전 기록
+ v1.1  초반 24수 국면 캐시(opening_cache.bin), 엔진 PGO 빌드
+ v1.2  dotprod 가속 엔진 + 자동 선택
+ v1.3  엔진 속도(노드/초) 진단 표시
+ v1.4  '화면을 까맣게 하고 계속' 모드, 장기 신경망 내장 (APK 68MB → 13MB), 신경망 사용 확인(U 줄)
+ v1.5  화면·아이콘 새 디자인 (나전칠기 장기판)

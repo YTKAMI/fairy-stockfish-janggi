@@ -17,8 +17,8 @@ data a Janggi network needs, without a GPU box or a build environment.
 | | Runs on | What it does |
 | --- | --- | --- |
 | **Engine board** (`장기엔진판.html` + `janggi_server.py`) | Desktop browser, Windows EXE, or plain `python` | Full Janggi board with Korean notation, engine levels, position setup, move log, hash/thread settings |
-| **Data factory** (`data_factory.html`) | Any modern browser, or `/data` in the board app | Engine-vs-engine self-play in WebAssembly + Web Workers, exported as binary training data |
-| **Android app** (`app/`) | Android 8.0+ on ARM64 | The same self-play factory running on-device with a native ARM64 engine and Janggi NNUE built in, exporting `.npz` datasets |
+| **Data factory** (`data_factory.html`) | Any modern browser, or `/data` in the board app | Engine-vs-engine self-play in WebAssembly + Web Workers, exported as training data |
+| **Android app** (`app/`, release v1.5) | Android 10+ on ARM64 | The same self-play factory on-device: native ARM64 engine with the Janggi net built in, writing `.npz` datasets |
 
 ## The board
 
@@ -69,39 +69,73 @@ positions out as a file you can move to the machine that trains.
 
 ## The Android app
 
-`app/` is a native Kotlin app (package `com.kami.jangginative`, app name
-`장기 데이터 공장`, minSdk 26, `arm64-v8a` only). It exists because the expensive
-part of building a Janggi network is not training — it is producing positions,
-and a phone that is plugged in overnight can do that without a GPU or a PC.
+`app/` is the app released as **[v1.5](../../releases/tag/v1.5)**. It is plain
+Java with no Gradle: `app/build.sh` runs aapt2 → javac → d8 → zipalign →
+apksigner, so the whole build is a shell script and the Android SDK
+(platform 35, build-tools 35.0.0). Package `com.minjoon.janggifactory`,
+versionCode 6, minSdk 29, arm64-v8a only.
 
-- **Engine:** built from Fairy-Stockfish source with the Android NDK
-  (`ARCH=armv8 COMP=ndk OS=Android largeboards=yes nnue=yes`) with the Janggi
-  net compiled in as the default eval, then shipped inside the APK as
-  `libfairy-stockfish.so` in `jniLibs/arm64-v8a` and executed from the app's
-  native library directory.
-- **Self-play:** each worker owns its own engine process and plays complete
-  games from a randomly chosen 초/한 setup out of the four standard layouts.
-  Legal moves come from `go perft 1`, check from `d`, and Janggi's draw rules are
-  adjudicated (consecutive passes, 200 moves without a capture while not in
-  check, move limit) with material deciding the result; immediate two-piece
-  repetition is avoided, and mate ends the game.
-- **Output:** when a worker has 2,000 positions buffered it writes one `.npz`
-  (zip of NumPy `.npy` arrays) to
-  `Android/data/com.kami.jangginative/files/JanggiNPZ/`:
+It exists because the expensive part of building a Janggi network is not
+training — it is producing positions, and a phone that is plugged in overnight
+can do that without a GPU or a PC.
 
-  | Array | dtype | shape | Meaning |
-  | --- | --- | --- | --- |
-  | `boards` | int8 | (N, 90) | piece codes, side bit 3 set for Han |
-  | `side` | int8 | (N,) | 0 = Cho to move, 1 = Han to move |
-  | `move` | int16 | (N,) | `from * 90 + to` (pass is `from == to`) |
-  | `score` | int16 | (N,) | engine score in centipawns, clamped to ±3000 |
-  | `result` | int8 | (N,) | +1 / -1 from the side to move's point of view |
+**Engine.** Fairy-Stockfish at commit `4e3d014` with
+`app/native/fairy-stockfish_v1.5.patch` applied: the Janggi net compiled in as
+the default eval (`EvalFileDefaultName = janggi-9991472750de.nnue`), a NEON
+implementation of the NNUE affine layer with an `sdot` variant behind
+`USE_NEON_DOTPROD` (bit-identical results), and a change to the NNUE parameter
+allocation that takes one engine process from about 430 MB to about 155 MB
+without changing results. Two builds ship — `libfsk.so` and `libfskdot.so` —
+and the app reads `/proc/cpuinfo` for `asimddp`, using the dot-product build only
+when every core supports it.
 
-  Loading them is one line: `np.load("janggi_....npz")["boards"]`.
-- **Long runs:** a foreground service with a wake lock keeps the run alive with
-  the screen off, the notification shows progress, and there are pause/resume
-  controls. Worker count is capped by CPU count and by the selected hash budget,
-  and the app backs off when the device reports thermal pressure.
+**Generator.** `app/native/gen.cpp` with `rules.h` is a separate native binary
+(`libgen.so`): it plays full games from randomised 초/한 setups, adjudicates
+Janggi's draw rules, keeps an opening cache (`opening_cache.bin`), and writes
+`.npz` files. `FactoryService` runs it as a foreground service with a wake lock,
+streams its line protocol (`R` ready, `G` game, `F` file written, `E` error,
+`N` speed sample, `U` net in use, `C`/`H` cache, `D` done), and publishes the
+finished files to `Download/장기데이터/` through MediaStore.
+
+**Screen.** v1.5 uses a 나전칠기 (mother-of-pearl) board design: progress is drawn
+as shell stones on the 90 intersections, with win bars and a session log.
+`DarkActivity` dims the screen while keeping the CPU running, which avoids the
+panel-driven throttling that slows a long run.
+
+**Data format** — one `.npz` (a zip of NumPy arrays):
+
+| Array | dtype | shape | Meaning |
+| --- | --- | --- | --- |
+| `boards` | int8 | (N, 90) | piece codes, side bit 3 set for Han |
+| `side` | int8 | (N,) | 0 = Cho to move, 1 = Han to move |
+| `move` | int16 | (N,) | `from * 90 + to` (pass is `from == to`) |
+| `score` | int16 | (N,) | engine score in centipawns, clamped to ±3000 |
+| `result` | int8 | (N,) | +1 / -1 from the side to move's point of view |
+
+Loading them is one line: `np.load("janggi_....npz")["boards"]`.
+
+**Building it.** The engine and generator need the NDK (the exact commands are
+in `app/BUILD-NOTES-KO.txt`); the APK itself needs only the SDK:
+
+```
+cd app
+ANDROID_HOME=/path/to/sdk bash build.sh
+```
+
+That produces `app/build/janggi_factory-unsigned.apk`. Signing a build that can
+replace the released one needs the same key, which is deliberately **not** in
+this repository — pass your own with
+`JANGGI_KEYSTORE=/path/to/key.jks JANGGI_KEYSTORE_PASSWORD=… bash build.sh`.
+
+Version history (v1.1 opening cache and PGO engine · v1.2 dotprod engine with
+auto-selection · v1.3 node/s diagnostics · v1.4 dark mode and embedded net,
+APK 68 MB → 13 MB · v1.5 new mother-of-pearl screen and icon) is kept in
+`app/BUILD-NOTES-KO.txt`.
+
+## Releases
+
+- **v1.5** — `janggi-data-factory-v1.5.apk` (Android, arm64, minSdk 29). Signed
+  with a self-signed key: allow installation from unknown sources.
 
 ## Building
 
@@ -111,28 +145,22 @@ build from upstream at build time (no engine binary is vendored into the
 package), bundles it with PyInstaller, and uploads `JanggiEngine-Windows.zip`.
 Unzip and run `JanggiEngine.exe`. `README_KO.txt` covers this package in Korean.
 
-**Android APK** — run the *Build Janggi Android APK* workflow. It installs NDK
-27, builds the ARM64 engine from Fairy-Stockfish source with the Janggi net
-compiled in, and uploads `JanggiNative-Android-ARM64` (`app-debug.apk`). To build
-locally you need JDK 17, the Android SDK (platform 35, build-tools 35.0.0) and
-the NDK, plus the engine `.so` in `app/src/main/jniLibs/arm64-v8a/`.
-
 **Board from source** — see the two commands above; nothing else to install.
 
 ## Status
 
 A small, single-maintainer project, started in November 2026. What is next:
-prebuilt releases for Windows, macOS and Linux; a reproducible script that
-trains a small Janggi network from exported self-play data and publishes the
-weights; splitting the board into a reusable module so other variant interfaces
-can use it; and an English/coordinate notation mode for players outside Korea.
-Issues and pull requests are welcome.
+desktop packages for Windows, macOS and Linux as downloads; a reproducible
+script that trains a small Janggi network from exported self-play data and
+publishes the weights; splitting the board into a reusable module so other
+variant interfaces can use it; and an English/coordinate notation mode for
+players outside Korea. Issues and pull requests are welcome.
 
 ## Credits and license
 
 This project is licensed under the **GNU GPL v3** (see `LICENSE`), because it
-distributes a Fairy-Stockfish binary and a Stockfish WebAssembly build alongside
-its own code.
+distributes a Fairy-Stockfish binary, a patched Fairy-Stockfish build and a
+Stockfish WebAssembly build alongside its own code.
 
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) and
   [Fairy-Stockfish-NNUE](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE)
