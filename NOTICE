@@ -1,0 +1,44 @@
+fairy-stockfish-janggi
+Copyright (C) 2026 Minjoon Bae (https://github.com/YTKAMI)
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in LICENSE. There is NO WARRANTY, to the extent
+permitted by law.
+
+Third-party components distributed with or embedded in this repository
+--------------------------------------------------------------------------
+
+1. Fairy-Stockfish
+   Upstream: https://github.com/fairy-stockfish/Fairy-Stockfish
+   Copyright (C) 2004-2026 the Stockfish and Fairy-Stockfish developers.
+   License: GNU GPL v3.
+   Distributed here as
+     - `fairy-stockfish_x86-64-avx512.exe` (Windows executable in the repo root;
+       the Windows build workflow replaces it at build time with the current
+       official `fairy-stockfish_x86-64.exe` from the Fairy-Stockfish release),
+     - `libfairy-stockfish.so` (Android ARM64 shared library, built from source
+       in CI with `ARCH=armv8 COMP=ndk OS=Android largeboards=yes nnue=yes`),
+     - and as a WebAssembly build embedded in `data_factory.html` (see 3).
+
+2. Fairy-Stockfish-NNUE (Janggi neural network weights)
+   Upstream: https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE
+   Net file: `janggi-9991472750de.nnue`. License: GNU GPL v3.
+   Embedded into the Android engine build and into `data_factory.html`.
+
+3. Stockfish WebAssembly build
+   Embedded (base64) in `data_factory.html` as the `var Stockfish` Emscripten
+   loader, multithreaded (pthread) — the form used by the stockfish.js
+   WebAssembly ports. The underlying program is Stockfish
+   (https://github.com/official-stockfish/Stockfish), GPL v3. The NNUE weights
+   used with it come from Fairy-Stockfish-NNUE (see 2).
+
+Corresponding source
+--------------------
+The complete corresponding source code for the Fairy-Stockfish binaries and the
+Stockfish WebAssembly build is available from the upstream repositories listed
+above; the Android engine is built from that source by
+`.github/workflows/build-android.yml`, which is kept in this repository so the
+exact build is reproducible. Everything in this repository is under GPL-3.0;
+see LICENSE.
