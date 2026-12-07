@@ -1,0 +1,26 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Engine source fetched during the Android CI build
+engine-src/
+
+# Windows packaging output
+dist/
+build/
+*.spec
+
+# Local data
+*.npz
+JanggiNPZ/
+
+# OS noise
+.DS_Store
+Thumbs.db
